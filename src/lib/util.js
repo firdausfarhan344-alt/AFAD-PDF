@@ -45,19 +45,27 @@ export const baseName = (name) => String(name).replace(/\.[^.]+$/, '');
 
 // Inside a claude.ai artifact, plain downloads are blocked by the sandbox;
 // the host's "downloads" capability saves files instead.
-let hostDownloads;
+let hostDownloads = null;
+// Only remember the answer once the host is actually there: it can appear
+// after this script first runs.
 const getHostDownloads = () => {
-  if (hostDownloads === undefined) {
-    hostDownloads = typeof window !== 'undefined' && window.claude?.use
-      ? window.claude.use('downloads').catch(() => null)
-      : null;
+  if (!hostDownloads && typeof window !== 'undefined' && window.claude?.use) {
+    hostDownloads = window.claude.use('downloads').catch(() => null);
   }
   return hostDownloads;
+};
+// Inside claude.ai the page runs in a sandboxed frame on its own host.
+const inSandbox = () => {
+  try { return window.self !== window.top || /claudeusercontent|claude\.ai/.test(location.host); } catch { return true; }
 };
 // ask early so the first click does not wait
 if (typeof window !== 'undefined') setTimeout(getHostDownloads, 0);
 
 export async function downloadBlob(blob, filename) {
+  if (!getHostDownloads() && inSandbox()) {
+    // give the host a moment to appear before falling back
+    for (let i = 0; i < 20 && !getHostDownloads(); i++) await new Promise((r) => setTimeout(r, 100));
+  }
   if (getHostDownloads()) {
     const dl = await getHostDownloads();
     if (!dl) { toast('Downloads are not available in this view. Open the app in its own tab on claude.ai.', 'error'); return; }
