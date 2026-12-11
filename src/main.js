@@ -9,8 +9,12 @@ const app = document.getElementById('app');
 
 // ------------------------------------------------------------ theme
 const THEME_KEY = 'afad-theme';
+// storage can be missing or throw (sandboxed frames, private mode)
+function store(op, value) {
+  try { return op === 'get' ? localStorage.getItem(THEME_KEY) : localStorage.setItem(THEME_KEY, value); } catch { return null; }
+}
 const applyTheme = (t) => { document.documentElement.dataset.theme = t; };
-applyTheme(localStorage.getItem(THEME_KEY) || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+applyTheme(store('get') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
 
 // ------------------------------------------------------------ shell
 const menu = h('nav.menu', { 'aria-label': 'Tools' });
@@ -18,29 +22,29 @@ for (const c of CATEGORIES) {
   const tools = TOOLS.filter((t) => t.cat === c.id);
   menu.append(h('div.menu-group',
     h('button.menu-btn', { type: 'button', 'aria-haspopup': 'true' }, c.name),
-    h('div.menu-pop', tools.map((t) => h('a', { href: `#/${t.id}`, style: { '--tool': t.color } }, h('span.toolicon.sm', icon(t.icon, 16)), t.name)))));
+    h('div.menu-pop', tools.map((t) => h('a', { href: `#${t.id}`, style: { '--tool': t.color } }, h('span.toolicon.sm', icon(t.icon, 16)), t.name)))));
 }
 const themeBtn = h('button.iconbtn', { type: 'button', 'aria-label': 'Toggle dark mode', onclick: () => {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   applyTheme(next);
-  localStorage.setItem(THEME_KEY, next);
+  store('set', next);
   paintTheme();
 } });
 const paintTheme = () => themeBtn.replaceChildren(icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', 18));
 paintTheme();
 
 const header = h('header.top',
-  h('a.brand', { href: '#/' }, h('span.logo', 'A'), h('span', 'AFAD', h('b', 'PDF'))),
+  h('a.brand', { href: '#home' }, h('span.logo', 'A'), h('span', 'AFAD', h('b', 'PDF'))),
   menu,
   h('span.spacer'),
-  h('a.allbtn', { href: '#/' }, 'All tools'),
+  h('a.allbtn', { href: '#home' }, 'All tools'),
   themeBtn);
 
 const main = h('main#main');
 const footer = h('footer.bottom',
   h('span', '© ', new Date().getFullYear(), ' AFAD PDF'),
   h('span.muted', 'All processing happens locally in your browser.'));
-document.body.prepend(h('a.skip', { href: '#main' }, 'Skip to content'));
+document.body.prepend(h('a.skip', { href: '#main', onclick: (e) => { e.preventDefault(); main.tabIndex = -1; main.focus(); } }, 'Skip to content'));
 app.replaceChildren(header, main, footer);
 
 // ------------------------------------------------------------ router
@@ -50,8 +54,8 @@ function route() {
   teardown = null;
   document.querySelector('.toast')?.classList.remove('show');
   const id = location.hash.replace(/^#\/?/, '');
-  const tool = id ? toolById(id) : null;
-  document.querySelectorAll('.menu a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === `#/${id}`));
+  const tool = id && id !== 'home' ? toolById(id) : null;
+  document.querySelectorAll('.menu a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === `#${id}`));
   if (tool) {
     document.title = `${tool.name} · AFAD PDF`;
     teardown = toolPage(tool, main);
@@ -66,7 +70,7 @@ function route() {
 window.addEventListener('hashchange', route);
 // clicking a link to the page you are already on starts that tool afresh
 document.addEventListener('click', (e) => {
-  const a = e.target.closest('a[href^="#/"]');
-  if (a && a.getAttribute('href') === (location.hash || '#/')) { e.preventDefault(); route(); }
+  const a = e.target.closest('a[href^="#"]:not(.skip)');
+  if (a && a.getAttribute('href') === (location.hash || '#home')) { e.preventDefault(); route(); }
 });
 route();

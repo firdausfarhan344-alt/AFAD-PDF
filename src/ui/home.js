@@ -28,7 +28,7 @@ export function homePage(root) {
     const list = TOOLS.filter((t) => (filter === 'all' || t.cat === filter)
       && (!query || `${t.name} ${t.desc} ${t.cat}`.toLowerCase().includes(query)));
     grid.replaceChildren(...list.map((t) =>
-      h('a.toolcard', { href: `#/${t.id}`, style: { '--tool': t.color } },
+      h('a.toolcard', { href: `#${t.id}`, style: { '--tool': t.color } },
         h('div.toolicon', icon(t.icon, 26)),
         h('h3', t.name),
         h('p', t.desc))));

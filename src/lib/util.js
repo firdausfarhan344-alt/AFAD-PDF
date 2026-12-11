@@ -43,7 +43,31 @@ export function formatBytes(n) {
 
 export const baseName = (name) => String(name).replace(/\.[^.]+$/, '');
 
-export function downloadBlob(blob, filename) {
+// Inside a claude.ai artifact, plain downloads are blocked by the sandbox;
+// the host's "downloads" capability saves files instead.
+let hostDownloads;
+const getHostDownloads = () => {
+  if (hostDownloads === undefined) {
+    hostDownloads = typeof window !== 'undefined' && window.claude?.use
+      ? window.claude.use('downloads').catch(() => null)
+      : null;
+  }
+  return hostDownloads;
+};
+// ask early so the first click does not wait
+if (typeof window !== 'undefined') setTimeout(getHostDownloads, 0);
+
+export async function downloadBlob(blob, filename) {
+  if (getHostDownloads()) {
+    const dl = await getHostDownloads();
+    if (!dl) { toast('Downloads are not available in this view. Open the app in its own tab on claude.ai.', 'error'); return; }
+    try { await dl.save({ filename, data: blob }); } catch (err) {
+      if (err?.code === 'declined') return;
+      if (err?.code === 'rate_limited') toast('Please wait a moment and try again.', 'error');
+      else toast(`Could not save the file (${err?.code || err?.message || 'unknown error'}).`, 'error');
+    }
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const a = h('a', { href: url, download: filename, style: { display: 'none' } });
   document.body.append(a);

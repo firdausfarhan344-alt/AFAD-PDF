@@ -127,7 +127,7 @@ export function toolPage(tool, root) {
       h('div.row.center',
         h('button.btn.primary', { type: 'button', onclick: async () => {
           setHandoff([{ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()), mime: 'application/pdf' }]);
-          location.hash = '#/unlock';
+          location.hash = '#unlock';
         } }, icon('unlock', 18), 'Unlock it now'),
         h('button.btn.ghost', { type: 'button', onclick: showUpload }, 'Choose another file'))));
   }
@@ -286,8 +286,8 @@ export function toolPage(tool, root) {
     const totalBefore = out.reduce((s, f) => s + (f.before || 0), 0);
 
     const download = async () => {
-      if (single) downloadBlob(new Blob([out[0].bytes], { type: out[0].mime }), out[0].name);
-      else downloadBlob(await zipFiles(out), `${baseName(files[0]?.name || tool.id)}-${tool.id}.zip`);
+      if (single) await downloadBlob(new Blob([out[0].bytes], { type: out[0].mime }), out[0].name);
+      else await downloadBlob(await zipFiles(out), `${baseName(files[0]?.name || tool.id)}-${tool.id}.zip`);
     };
 
     let stats = null;
@@ -316,11 +316,9 @@ export function toolPage(tool, root) {
       single ? h('p.muted', `${out[0].name} · ${formatBytes(out[0].bytes.length)}`) : null,
       result.preview ? h('details.preview', h('summary', 'Preview text'), h('pre', result.preview.slice(0, 20000))) : null,
       next.length ? h('div.continue', h('h3', 'Continue with'), h('div.chips', next.map((t) =>
-        h('button.chip', { type: 'button', style: { '--tool': t.color }, onclick: () => { setHandoff(out); location.hash = `#/${t.id}`; } },
+        h('button.chip', { type: 'button', style: { '--tool': t.color }, onclick: () => { setHandoff(out); location.hash = `#${t.id}`; } },
           icon(t.icon, 16), t.name)))) : null,
     ));
-    // start the download automatically for a single file, as a convenience
-    if (single) setTimeout(download, 300);
   }
 
   function restart() {
