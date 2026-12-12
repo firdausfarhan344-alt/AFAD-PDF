@@ -13,13 +13,14 @@ import { docxToHtml, excelToHtml, pptxToHtml } from './convert/office.js';
 import { dxfToSvg, readSvg, drawingPage } from './convert/cad.js';
 import { compressImage, zipAll } from './convert/shrink.js';
 import { comparePages, reportHtml } from './core/compare.js';
+import { pdfToWord, pdfToPowerPoint, pdfToExcel, pdfToHtml, pdfToSvg, pdfToDxf } from './convert/frompdf.js';
 
 export const CATEGORIES = [
   { id: 'view', name: 'View & review' },
   { id: 'organize', name: 'Organize' },
   { id: 'optimize', name: 'Compress' },
-  { id: 'to-pdf', name: 'Convert to PDF' },
   { id: 'convert', name: 'Convert from PDF' },
+  { id: 'to-pdf', name: 'Convert to PDF' },
   { id: 'edit', name: 'Edit' },
   { id: 'security', name: 'Security' },
 ];
@@ -32,6 +33,34 @@ const pagesField = (label = 'Pages') => ({
   key: 'pages', type: 'text', label, placeholder: 'all, or e.g. 1-3, 5',
   help: 'Leave empty for every page.', default: '',
 });
+
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/** Shared runner for the "PDF to ..." converters (one or more PDFs in, one file or one file per page out). */
+function fromPdf(ext, mime, convert) {
+  return async ({ files, state, progress }) => {
+    const out = [];
+    let noText = 0, images = 0, noVectors = 0;
+    for (const [i, f] of files.entries()) {
+      const res = await convert(f, state, (x) => progress((i + x) / files.length));
+      if (res.anyText === false) noText++;
+      if (res.anyVectors === false) noVectors++;
+      images += res.images || 0;
+      if (res.files) {
+        const many = res.files.length > 1;
+        for (const r of res.files) out.push({ name: `${baseName(f.name)}${many ? `-page-${r.page}` : ''}.${ext}`, bytes: r.bytes, mime });
+      } else out.push({ name: `${baseName(f.name)}.${ext}`, bytes: res.bytes, mime });
+    }
+    const notes = [];
+    if (noText && ext === 'xlsx') notes.push('No text was found: the PDF looks scanned, so there was nothing to put in the cells.');
+    else if (noText && ext !== 'dxf') notes.push(`${noText === files.length ? 'No selectable text was found: the PDF looks scanned' : 'Some files have no selectable text (they look scanned)'}, so those pages were kept as pictures. Text in pictures cannot be edited.`);
+    if (ext === 'dxf' && noVectors) notes.push('No vector lines were found. This PDF may be a scanned drawing, which cannot be turned into CAD lines.');
+    if (ext === 'dxf' && images) notes.push(`${images} picture${images === 1 ? ' was' : 's were'} left out: DXF holds lines and text only.`);
+    return { files: out, note: notes.join(' ') || null };
+  };
+}
 
 export const TOOLS = [
   // ---------------------------------------------------------------- view & review
@@ -351,6 +380,60 @@ export const TOOLS = [
       }
       return [pdfOut(files.length === 1 ? `${baseName(files[0].name)}.pdf` : 'images.pdf', await ops.imagesToPdf(imgs, opts))];
     },
+  },
+  {
+    id: 'pdf-to-word', name: 'PDF to Word', cat: 'convert', icon: 'word', color: '#2b579a',
+    desc: 'Turn a PDF into an editable Word document (.docx).',
+    accept: 'pdf', multiple: true, view: 'files', action: 'Convert to Word',
+    fields: [
+      { key: 'mode', type: 'segmented', label: 'Layout', default: 'flow', choices: [['flow', 'Editable text'], ['exact', 'Exact layout']],
+        help: 'Editable text flows like a normal document. Exact layout places every line where it is on the PDF page.' },
+    ],
+    run: fromPdf('docx', DOCX, (f, s, p) => pdfToWord(f.bytes, { mode: s.mode }, p)),
+  },
+  {
+    id: 'pdf-to-ppt', name: 'PDF to PowerPoint', cat: 'convert', icon: 'ppt', color: '#d24726',
+    desc: 'Turn each page into a PowerPoint slide (.pptx) with editable text.',
+    accept: 'pdf', multiple: true, view: 'files', action: 'Convert to PowerPoint',
+    fields: [
+      { key: 'mode', type: 'segmented', label: 'Slides', default: 'editable', choices: [['editable', 'Editable text'], ['images', 'Pages as pictures']],
+        help: 'Pages as pictures look exactly like the PDF but the text cannot be edited.' },
+    ],
+    run: fromPdf('pptx', PPTX, (f, s, p) => pdfToPowerPoint(f.bytes, { mode: s.mode }, p)),
+  },
+  {
+    id: 'pdf-to-excel', name: 'PDF to Excel', cat: 'convert', icon: 'excel', color: '#217346',
+    desc: 'Pull tables and numbers out of a PDF into an Excel workbook (.xlsx).',
+    accept: 'pdf', multiple: true, view: 'files', action: 'Convert to Excel',
+    fields: [
+      { key: 'layout', type: 'segmented', label: 'Sheets', default: 'sheets', choices: [['sheets', 'One sheet per page'], ['one', 'All in one sheet']] },
+    ],
+    run: fromPdf('xlsx', XLSX, (f, s, p) => pdfToExcel(f.bytes, { layout: s.layout }, p)),
+  },
+  {
+    id: 'pdf-to-html', name: 'PDF to HTML', cat: 'convert', icon: 'html', color: '#e44d26',
+    desc: 'Make a single web page from a PDF, with selectable text and the original look.',
+    accept: 'pdf', multiple: true, view: 'files', action: 'Convert to HTML',
+    fields: [],
+    run: fromPdf('html', 'text/html', (f, s, p) => pdfToHtml(f.bytes, { title: baseName(f.name) }, p)),
+  },
+  {
+    id: 'pdf-to-svg', name: 'PDF to SVG', cat: 'convert', icon: 'svg', color: '#c77c00',
+    desc: 'Convert pages to scalable vector graphics: lines and shapes stay sharp at any size.',
+    accept: 'pdf', multiple: true, view: 'files', action: 'Convert to SVG',
+    fields: [],
+    run: fromPdf('svg', 'image/svg+xml', (f, s, p) => pdfToSvg(f.bytes, {}, p)),
+  },
+  {
+    id: 'pdf-to-dxf', name: 'PDF to DXF (CAD)', cat: 'convert', icon: 'cad', color: '#b3261e',
+    desc: 'Convert vector drawings in a PDF to DXF for AutoCAD and other CAD programs.',
+    accept: 'pdf', multiple: true, view: 'files', action: 'Convert to DXF',
+    fields: [
+      { key: 'units', type: 'segmented', label: 'Units', default: 'mm', choices: [['mm', 'Millimetres'], ['in', 'Inches'], ['pt', 'Points']],
+        help: 'A drawing printed at 1:1 keeps its real size.' },
+      { key: 'layout', type: 'segmented', label: 'Pages', default: 'separate', choices: [['separate', 'One file per page'], ['one', 'All pages in one file']] },
+    ],
+    run: fromPdf('dxf', 'application/dxf', (f, s, p) => pdfToDxf(f.bytes, { units: s.units, layout: s.layout }, p)),
   },
   {
     id: 'pdf-to-jpg', name: 'PDF to images', cat: 'convert', icon: 'toImage', color: '#d9a21b',

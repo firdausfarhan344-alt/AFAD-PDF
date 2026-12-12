@@ -2,7 +2,7 @@
 
 A PDF manager for the browser and for Windows. Convert Word, Excel, PowerPoint, HTML, CAD and images to PDF; merge, split, compress, organize, sign, watermark and protect PDFs; and shrink any file. Files never leave your device: there is no server, upload or account.
 
-## Tools (31)
+## Tools (37)
 
 | Category | Tools |
 |---|---|
@@ -10,7 +10,7 @@ A PDF manager for the browser and for Windows. Convert Word, Excel, PowerPoint, 
 | **Organize** | Merge PDF · Split PDF · Remove pages · Extract pages · Organize PDF (drag to reorder, rotate, delete, insert blank pages) · Rotate PDF |
 | **Compress** | Compress PDF (lossless / recommended / extreme / custom) · Compress images (JPG, PNG, WebP) · Compress files (ZIP) · Repair PDF · Grayscale PDF |
 | **Convert to PDF** | Word to PDF (.docx) · Excel to PDF (.xlsx, .csv) · PowerPoint to PDF (.pptx) · HTML to PDF · CAD (DXF) to PDF · SVG to PDF · JPG & PNG to PDF · Text to PDF |
-| **Convert from PDF** | PDF to images (JPG/PNG) · PDF to text |
+| **Convert from PDF** | PDF to Word (.docx: editable text or exact layout) · PDF to PowerPoint (.pptx: editable text or pages as pictures) · PDF to Excel (.xlsx: tables and numbers) · PDF to HTML · PDF to SVG (vector) · PDF to DXF (CAD, mm / inch / pt) · PDF to images (JPG/PNG) · PDF to text |
 | **Edit** | Add watermark · Page numbers · Crop PDF · Sign PDF (draw / type / upload) · Edit metadata |
 | **Security** | Protect PDF (password + permissions) · Unlock PDF |
 
@@ -69,11 +69,16 @@ src/
     form.js      option fields (segmented, cards, ranges, colors, position grid…)
     pages.js     page grid (select) and organizer (drag-and-drop)
     sign.js      signature pad and placement
+    viewer.js    PDF viewer with search, bookmarks and markup
+    formfill.js  fill PDF form fields
   convert/
     html2pdf.js  HTML → PDF (desktop print engine, or html2canvas in the browser)
     office.js    Word, Excel, PowerPoint → HTML
     cad.js       DXF → SVG, SVG cleaning, drawing sheets
     shrink.js    image compression, ZIP
+    pdfread.js   reads PDF pages: text runs, fonts, colours, vector paths, image boxes
+    layout.js    lines, paragraphs, headings and table columns from text runs
+    frompdf.js   PDF → Word, PowerPoint, Excel, HTML, SVG, DXF
   tools.js     tool registry: each tool declares its inputs, options and run()
 ```
 
@@ -83,6 +88,9 @@ To add a tool, append an entry to `TOOLS` in `src/tools.js`. The tool page build
 
 - **Office files:** only the modern formats (.docx, .xlsx, .pptx) are read. Save old .doc/.xls/.ppt files in the new format first. Layout is close but not identical to Office: Word keeps headings, lists, tables, bold/italic and images but not exact fonts and spacing. PowerPoint keeps text, shapes, pictures and backgrounds, but charts, SmartArt, EMF clip-art and animations are skipped.
 - **CAD:** ASCII DXF only (lines, polylines, arcs, circles, ellipses, splines, text and blocks). DWG and binary DXF must be saved as ASCII DXF first. Hatches are skipped.
+- **PDF to Word / PowerPoint / Excel / HTML** rebuild real text with its position, size, bold/italic and colour; pictures and shapes come from a render of the page without its text. Fonts are mapped to Arial, Times New Roman or Courier New. Scanned PDFs have no text to extract (there is no OCR), so their pages are kept as pictures.
+- **PDF to Excel** finds columns from how text lines up; tables without clear columns may need tidying.
+- **PDF to SVG / DXF** export vector lines and text. Clipping, gradients and patterns are not kept. DXF has no pictures or filled areas (fills become outlines).
 - **Viewer markup** is drawn into the page content when you save (it is not a separate PDF comment layer). Pages with a redaction are saved as images, so the covered content is really removed; other pages keep their text.
 - **Compare PDF** compares text only, page by page. Changes to pictures or layout are not detected.
 - **Compress and Grayscale** turn pages into images. The output looks the same, but its text can no longer be selected. The *Lossless* compression level keeps text as text.

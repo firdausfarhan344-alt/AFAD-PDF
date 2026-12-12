@@ -179,3 +179,26 @@ test('compare finds word changes and extra pages', async () => {
   assert.ok(html.includes('&lt;b&gt;page'), 'text is escaped');
   assert.ok(!html.includes('<b>page'));
 });
+
+test('pdf layout: lines, tables and numbers', async () => {
+  const { toLines, toTable, toParagraphs, parseNumber } = await import('../src/convert/layout.js');
+  const run = (str, x, y, width, extra = {}) => ({ str, x, y, width, size: 11, angle: 0, horizontal: true, bold: false, italic: false, family: 'sans', color: '#000000', ...extra });
+  const runs = [
+    run('Annual report', 50, 60, 80, { size: 20, bold: true }),
+    run('Region', 60, 120, 36, { bold: true }), run('Q1', 285, 120, 14, { bold: true }), run('Total', 470, 120, 28, { bold: true }),
+    run('North', 60, 142, 30), run('1,200.50', 255, 142, 44), run('2,540.50', 450, 142, 48),
+    run('East', 60, 164, 24), run('15%', 280, 164, 19), run('(120)', 470, 164, 28),
+  ];
+  const lines = toLines(runs);
+  assert.equal(lines.length, 4);
+  assert.equal(lines[1].text, 'Region\tQ1\tTotal');
+  const { rows } = toTable(lines);
+  assert.deepEqual(rows[2].cells.map((c) => [c.col, c.text]), [[0, 'North'], [1, '1,200.50'], [2, '2,540.50']]);
+  assert.deepEqual(rows[1].cells.map((c) => c.col), [0, 1, 2]);
+  const paras = toParagraphs(lines, 595);
+  assert.equal(paras[0].heading, 1);
+  assert.equal(parseNumber('1,200.50'), 1200.5);
+  assert.equal(parseNumber('(120)'), -120);
+  assert.equal(parseNumber('15%'), 0.15);
+  assert.equal(parseNumber('Room 12'), null);
+});
