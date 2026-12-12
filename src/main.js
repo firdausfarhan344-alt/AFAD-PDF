@@ -4,8 +4,12 @@ import { TOOLS, CATEGORIES, toolById } from './tools.js';
 import { homePage } from './ui/home.js';
 import { toolPage } from './ui/toolpage.js';
 import { icon } from './ui/icons.js';
+import logoUrl from '/logo.png?url';
 
 const app = document.getElementById('app');
+const isDesktop = !!window.afadDesktop;
+const RELEASES = 'https://github.com/firdausfarhan344-alt/AFAD-PDF/releases/latest';
+if (isDesktop) document.documentElement.classList.add('desktop');
 
 // ------------------------------------------------------------ theme
 const THEME_KEY = 'afad-theme';
@@ -34,16 +38,17 @@ const paintTheme = () => themeBtn.replaceChildren(icon(document.documentElement.
 paintTheme();
 
 const header = h('header.top',
-  h('a.brand', { href: '#home' }, h('span.logo', 'A'), h('span', 'AFAD', h('b', 'PDF'))),
+  h('a.brand', { href: '#home' }, h('img.logo', { src: logoUrl, alt: '', width: 36, height: 36 }), h('span', 'AFAD', h('b', 'PDF'))),
   menu,
   h('span.spacer'),
+  isDesktop ? null : h('a.allbtn.getapp', { href: RELEASES, target: '_blank', rel: 'noopener' }, icon('download', 16), 'Windows app'),
   h('a.allbtn', { href: '#home' }, 'All tools'),
   themeBtn);
 
 const main = h('main#main');
 const footer = h('footer.bottom',
   h('span', '© ', new Date().getFullYear(), ' AFAD PDF'),
-  h('span.muted', 'All processing happens locally in your browser.'));
+  h('span.muted', isDesktop ? 'All processing happens on this computer. Nothing is uploaded.' : 'All processing happens locally in your browser.'));
 document.body.prepend(h('a.skip', { href: '#main', onclick: (e) => { e.preventDefault(); main.tabIndex = -1; main.focus(); } }, 'Skip to content'));
 app.replaceChildren(header, main, footer);
 
@@ -60,7 +65,7 @@ function route() {
     document.title = `${tool.name} · AFAD PDF`;
     teardown = toolPage(tool, main);
   } else {
-    document.title = 'AFAD PDF · Every PDF tool in your browser';
+    document.title = isDesktop ? 'AFAD PDF' : 'AFAD PDF · Every PDF tool in your browser';
     homePage(main);
   }
   window.scrollTo(0, 0);

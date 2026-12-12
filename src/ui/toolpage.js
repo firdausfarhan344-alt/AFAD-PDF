@@ -11,7 +11,15 @@ const ACCEPT = {
   pdf: { attr: 'application/pdf,.pdf', label: 'PDF', test: isPdf },
   image: { attr: 'image/*', label: 'image', test: isImage },
   text: { attr: '.txt,text/plain', label: 'text', test: (f) => f.type.startsWith('text/') || /\.(txt|md|csv|log)$/i.test(f.name) },
+  word: { attr: '.docx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document', label: 'Word', test: (f) => /\.docx?$/i.test(f.name) },
+  excel: { attr: '.xlsx,.xlsm,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv', label: 'Excel', test: (f) => /\.(xlsx|xlsm|xls|csv)$/i.test(f.name) },
+  ppt: { attr: '.pptx,.ppt,application/vnd.openxmlformats-officedocument.presentationml.presentation', label: 'PowerPoint', test: (f) => /\.pptx?$/i.test(f.name) },
+  html: { attr: '.html,.htm,text/html', label: 'HTML', test: (f) => /\.html?$/i.test(f.name) || f.type === 'text/html' },
+  dxf: { attr: '.dxf', label: 'DXF', test: (f) => /\.dxf$/i.test(f.name) },
+  svg: { attr: '.svg,image/svg+xml', label: 'SVG', test: (f) => /\.svg$/i.test(f.name) || f.type === 'image/svg+xml' },
+  any: { attr: '', label: 'any', test: () => true },
 };
+const DOC_ICON = { word: 'word', excel: 'excel', ppt: 'ppt', html: 'html', dxf: 'cad', svg: 'svg', text: 'toText', any: 'file' };
 
 /** Files handed over from a previous tool ("Continue with ..."). */
 let handoff = null;
@@ -65,7 +73,7 @@ export function toolPage(tool, root) {
         h('p.lead', tool.desc)),
       h('div.dropzone', { onclick: () => picker.click() },
         h('button.btn.primary.xl', { type: 'button', onclick: (e) => { e.stopPropagation(); picker.click(); } },
-          icon('upload', 22), `Select ${accept.label} file${multiple ? 's' : ''}`),
+          icon('upload', 22), `Select ${accept.label === 'any' ? '' : accept.label + ' '}file${multiple ? 's' : ''}`),
         h('p.muted', `or drop ${multiple ? 'them' : 'it'} here`),
       ),
       h('p.privacy', icon('shield', 16), 'Your files never leave your device. Everything runs in your browser.'),
@@ -224,7 +232,7 @@ export function toolPage(tool, root) {
           },
         },
         h('div.thumb', f.thumb ? h('img', { src: f.thumb, alt: '' })
-          : h('div.ph', icon(f.encrypted ? 'lock' : tool.accept === 'text' ? 'toText' : 'file', 34))),
+          : h('div.ph', icon(f.encrypted ? 'lock' : DOC_ICON[tool.accept] || 'file', 34))),
         h('div.meta', h('span.name', { title: f.name }, f.name),
           h('span.muted', [formatBytes(f.size), f.pageCount ? `${f.pageCount} pages` : f.encrypted ? 'locked' : f.broken ? 'damaged' : ''].filter(Boolean).join(' · '))),
         h('button.remove', { type: 'button', 'aria-label': `Remove ${f.name}`, title: 'Remove', onclick: () => {
@@ -237,7 +245,7 @@ export function toolPage(tool, root) {
       });
       if (multiple || !files.length) {
         list.append(h('button.filecard.add', { type: 'button', onclick: () => picker.click() },
-          h('div.ph', icon('plus', 30)), h('span', files.length ? 'Add more' : `Add ${accept.label} files`)));
+          h('div.ph', icon('plus', 30)), h('span', files.length ? 'Add more' : `Add ${accept.label === 'any' ? '' : accept.label + ' '}files`)));
       }
     };
     render();
@@ -295,7 +303,7 @@ export function toolPage(tool, root) {
       const saved = 1 - totalAfter / totalBefore;
       stats = h('div.stats',
         h('div.ring', { style: { '--p': Math.max(0, saved) } }, h('span', saved > 0.005 ? `${Math.round(saved * 100)}%` : '0%')),
-        h('div', h('strong', saved > 0.005 ? `Your PDF is now ${Math.round(saved * 100)}% smaller` : 'This PDF is already well optimized'),
+        h('div', h('strong', saved > 0.005 ? `${single ? 'Your file is' : 'Your files are'} now ${Math.round(saved * 100)}% smaller` : `${out.every((f) => f.mime === 'application/pdf') ? 'This PDF is' : 'These files are'} already well optimized`),
           h('p.muted', `${formatBytes(totalBefore)} → ${formatBytes(totalAfter)}`)));
     }
 

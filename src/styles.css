@@ -64,10 +64,8 @@ button { font: inherit; color: inherit; }
 }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; font-size: 19px; letter-spacing: -.02em; }
 .brand b { color: var(--brand-2); margin-left: 3px; }
-.logo {
-  display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px;
-  background: linear-gradient(135deg, #1e3a8a, #3b5bdb); color: #fff; font-weight: 900;
-}
+.logo { width: 36px; height: 36px; border-radius: 9px; display: block; }
+.getapp { display: inline-flex; align-items: center; gap: 6px; }
 .menu { display: flex; gap: 2px; }
 .menu-group { position: relative; }
 .menu-btn { background: none; border: 0; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-weight: 600; color: var(--muted); }
@@ -314,6 +312,7 @@ input[type='checkbox'] { accent-color: var(--tool); width: 18px; height: 18px; }
   main { padding: 0 14px 40px; }
   .top { padding: 10px 14px; }
   .allbtn { display: none; }
+  .getapp { display: none; }
   .hero { padding-top: 32px; }
   .search, .search input { width: 100%; }
   .toolgrid { grid-template-columns: 1fr 1fr; gap: 10px; }

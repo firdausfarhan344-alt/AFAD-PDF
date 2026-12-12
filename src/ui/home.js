@@ -25,8 +25,9 @@ export function homePage(root) {
       b.classList.toggle('on', on);
       b.setAttribute('aria-selected', on);
     });
+    const order = (t) => CATEGORIES.findIndex((c) => c.id === t.cat);
     const list = TOOLS.filter((t) => (filter === 'all' || t.cat === filter)
-      && (!query || `${t.name} ${t.desc} ${t.cat}`.toLowerCase().includes(query)));
+      && (!query || `${t.name} ${t.desc} ${t.cat}`.toLowerCase().includes(query))).sort((a, b) => order(a) - order(b));
     grid.replaceChildren(...list.map((t) =>
       h('a.toolcard', { href: `#${t.id}`, style: { '--tool': t.color } },
         h('div.toolicon', icon(t.icon, 26)),
@@ -38,8 +39,8 @@ export function homePage(root) {
 
   root.replaceChildren(h('section.home',
     h('div.hero',
-      h('h1', 'Every PDF tool you need, ', h('span.accent', 'right in your browser')),
-      h('p.lead', 'Merge, split, compress, convert, rotate, sign, watermark and protect PDFs. Free, fast and private: your files are processed on your own device and are never uploaded.')),
+      h('h1', 'Every PDF tool you need, ', h('span.accent', window.afadDesktop ? 'right on your computer' : 'right in your browser')),
+      h('p.lead', 'Convert Word, Excel, PowerPoint, HTML, CAD drawings and images to PDF. Compress, merge, split, sign and protect PDFs, and shrink any file. Free, fast and private: your files are processed on your own device and are never uploaded.')),
     h('div.toolbar', chips, search),
     grid,
     h('div.features',

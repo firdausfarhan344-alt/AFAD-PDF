@@ -1,14 +1,15 @@
 # AFAD PDF
 
-A PDF manager that runs entirely in your browser. You can merge, split, compress, convert, organize, sign, watermark and protect PDFs. Files never leave your device: there is no server, upload or account.
+A PDF manager for the browser and for Windows. Convert Word, Excel, PowerPoint, HTML, CAD and images to PDF; merge, split, compress, organize, sign, watermark and protect PDFs; and shrink any file. Files never leave your device: there is no server, upload or account.
 
-## Tools (20)
+## Tools (28)
 
 | Category | Tools |
 |---|---|
 | **Organize** | Merge PDF · Split PDF · Remove pages · Extract pages · Organize PDF (drag to reorder, rotate, delete, insert blank pages) · Rotate PDF |
-| **Optimize** | Compress PDF (lossless / recommended / extreme) · Repair PDF · Grayscale PDF |
-| **Convert** | Images to PDF (JPG, PNG, WebP, GIF…) · PDF to images (JPG/PNG, 72–300 dpi) · PDF to text · Text to PDF |
+| **Compress** | Compress PDF (lossless / recommended / extreme / custom) · Compress images (JPG, PNG, WebP) · Compress files (ZIP) · Repair PDF · Grayscale PDF |
+| **Convert to PDF** | Word to PDF (.docx) · Excel to PDF (.xlsx, .csv) · PowerPoint to PDF (.pptx) · HTML to PDF · CAD (DXF) to PDF · SVG to PDF · JPG & PNG to PDF · Text to PDF |
+| **Convert from PDF** | PDF to images (JPG/PNG) · PDF to text |
 | **Edit** | Add watermark · Page numbers · Crop PDF · Sign PDF (draw / type / upload) · Edit metadata |
 | **Security** | Protect PDF (password + permissions) · Unlock PDF |
 
@@ -19,6 +20,17 @@ Other features:
 - **Continue with:** send a result straight into the next tool without downloading it first.
 - Multi-file results are bundled into a ZIP.
 - Light and dark themes, plus a responsive layout for phones.
+
+## Windows app
+
+The same tools ship as a Windows desktop app (`AFAD PDF.exe`) built with Electron. It works offline and asks where to save each file. In the app, Word, Excel, PowerPoint, HTML, CAD and SVG conversions use Chromium's print engine, so the PDFs keep **real, selectable text** and vector drawings. The website version produces image-based pages for those converters.
+
+- **Download:** see the repository's Releases page, or run the **Build Windows app** workflow (Actions tab) and download the `AFAD-PDF-Windows` artifact. It contains `AFAD PDF-Setup-<version>.exe` (installer) and `AFAD PDF-Portable-<version>.exe` (runs without installing).
+- **Build it yourself on Windows:** `npm ci` then `npm run dist:win`. The files land in `release/`.
+- **Try it from source:** `npm run desktop`.
+- The app icon comes from `build/icon.ico` (made from `build/icon-source.jpg`).
+
+The app is not code-signed, so Windows SmartScreen may warn the first time. Click **More info → Run anyway**.
 
 ## Run it
 
@@ -39,6 +51,8 @@ The build output in `dist/` is a plain static site with relative paths. You can 
 - **JSZip** creates the ZIP downloads. **Vite** handles bundling. The UI is plain JavaScript with no framework.
 
 ```
+electron/      Windows desktop app (main process + preload)
+build/         app icon
 src/
   core/        pure PDF operations (no DOM) – unit tested in Node
     ops.js       merge, split, organize, rotate, watermark, numbers, crop, sign, protect…
@@ -53,6 +67,11 @@ src/
     form.js      option fields (segmented, cards, ranges, colors, position grid…)
     pages.js     page grid (select) and organizer (drag-and-drop)
     sign.js      signature pad and placement
+  convert/
+    html2pdf.js  HTML → PDF (desktop print engine, or html2canvas in the browser)
+    office.js    Word, Excel, PowerPoint → HTML
+    cad.js       DXF → SVG, SVG cleaning, drawing sheets
+    shrink.js    image compression, ZIP
   tools.js     tool registry: each tool declares its inputs, options and run()
 ```
 
@@ -60,6 +79,8 @@ To add a tool, append an entry to `TOOLS` in `src/tools.js`. The tool page build
 
 ## Limitations
 
+- **Office files:** only the modern formats (.docx, .xlsx, .pptx) are read. Save old .doc/.xls/.ppt files in the new format first. Layout is close but not identical to Office: Word keeps headings, lists, tables, bold/italic and images but not exact fonts and spacing. PowerPoint keeps text, shapes, pictures and backgrounds, but charts, SmartArt, EMF clip-art and animations are skipped.
+- **CAD:** ASCII DXF only (lines, polylines, arcs, circles, ellipses, splines, text and blocks). DWG and binary DXF must be saved as ASCII DXF first. Hatches are skipped.
 - **Compress and Grayscale** turn pages into images. The output looks the same, but its text can no longer be selected. The *Lossless* compression level keeps text as text.
-- Office formats (Word, Excel, PowerPoint) and OCR need server-side engines, so they are not included.
+- OCR (reading text from scanned pages) is not included.
 - Watermarks, page numbers and Text to PDF use the standard PDF fonts, which cover Latin characters only.
