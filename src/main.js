@@ -1,8 +1,8 @@
 import './styles.css';
-import { h } from './lib/util.js';
+import { h, toast } from './lib/util.js';
 import { TOOLS, CATEGORIES, toolById } from './tools.js';
 import { homePage } from './ui/home.js';
-import { toolPage } from './ui/toolpage.js';
+import { toolPage, setHandoff } from './ui/toolpage.js';
 import { icon } from './ui/icons.js';
 import logoUrl from '/logo.png?url';
 
@@ -73,6 +73,19 @@ function route() {
   document.activeElement?.blur?.();
 }
 window.addEventListener('hashchange', route);
+
+// desktop: PDFs opened from Explorer or File > Open go straight to the viewer
+if (isDesktop && window.afadDesktop.takeOpenFile) {
+  const openPending = async () => {
+    let f;
+    try { f = await window.afadDesktop.takeOpenFile(); } catch (err) { toast(err.message || String(err), 'error'); return; }
+    if (!f) return;
+    setHandoff([{ name: f.name, bytes: f.bytes, mime: 'application/pdf' }]);
+    if (location.hash === '#viewer') route(); else location.hash = '#viewer';
+  };
+  window.afadDesktop.onOpenFile(openPending);
+  openPending();
+}
 // clicking a link to the page you are already on starts that tool afresh
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href^="#"]:not(.skip)');

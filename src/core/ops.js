@@ -5,7 +5,11 @@
  *
  * Inputs are Uint8Array/ArrayBuffer PDF bytes; outputs are Uint8Array bytes.
  */
-import { PDFDocument, StandardFonts, rgb, degrees } from '@cantoo/pdf-lib';
+import { PDFDocument, StandardFonts, rgb, degrees, PDFTextField, PDFCheckBox, PDFDropdown, PDFOptionList, PDFRadioGroup } from '@cantoo/pdf-lib';
+
+// field kinds by class (constructor names do not survive minification)
+const fieldType = (f) => (f instanceof PDFTextField ? 'TextField' : f instanceof PDFCheckBox ? 'CheckBox' : f instanceof PDFDropdown ? 'Dropdown'
+  : f instanceof PDFOptionList ? 'OptionList' : f instanceof PDFRadioGroup ? 'RadioGroup' : 'Other');
 import { parseRanges, parsePageSet } from './ranges.js';
 
 const LOAD_OPTS = { ignoreEncryption: false, updateMetadata: false };
@@ -484,4 +488,85 @@ function range(a, b) {
   const out = [];
   for (let i = a; i < b; i++) out.push(i);
   return out;
+}
+
+// ------------------------------------------------------------- annotate
+
+/**
+ * Burn annotations into the page content. Coordinates are in PDF points on
+ * the page *as displayed* (after /Rotate), origin at the top-left corner.
+ *   { type: 'highlight'|'rect'|'redact', page, x, y, w, h, color, width }
+ *   { type: 'ink', page, points: [[x, y], ...], color, width }
+ *   { type: 'text', page, x, y, text, size, color }   (x, y = top-left of the text)
+ */
+export async function annotate(bytes, annots) {
+  const doc = await load(bytes);
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const n = doc.getPageCount();
+  for (const a of annots) {
+    if (!(a.page >= 0 && a.page < n)) continue;
+    const page = doc.getPage(a.page);
+    const f = visualFrame(page);
+    const toUser = (x, y) => f.map(x, f.height - y); // top-left visual → user space
+    const color = hexToRgb(a.color || '#000000');
+    if (a.type === 'highlight' || a.type === 'rect' || a.type === 'redact') {
+      const p1 = toUser(a.x, a.y), p2 = toUser(a.x + a.w, a.y + a.h);
+      const box = { x: Math.min(p1.x, p2.x), y: Math.min(p1.y, p2.y), width: Math.abs(p2.x - p1.x), height: Math.abs(p2.y - p1.y) };
+      if (a.type === 'highlight') page.drawRectangle({ ...box, color: hexToRgb(a.color || '#ffe14d'), opacity: 0.38, blendMode: 'Multiply' });
+      else if (a.type === 'redact') page.drawRectangle({ ...box, color: rgb(0, 0, 0) });
+      else page.drawRectangle({ ...box, borderColor: color, borderWidth: a.width || 2 });
+    } else if (a.type === 'ink') {
+      const pts = (a.points || []).map(([x, y]) => toUser(x, y));
+      for (let i = 1; i < pts.length; i++) {
+        page.drawLine({ start: pts[i - 1], end: pts[i], thickness: a.width || 2, color, lineCap: 1 });
+      }
+    } else if (a.type === 'text' && a.text) {
+      const size = a.size || 14;
+      String(a.text).split('\n').forEach((line, i) => {
+        const safe = [...line].map((ch) => { try { font.encodeText(ch); return ch; } catch { return '?'; } }).join('');
+        const { x, y } = toUser(a.x, a.y + size * (i + 0.85) * 1.2);
+        page.drawText(safe, { x, y, size, font, color, rotate: degrees(f.rotation) });
+      });
+    }
+  }
+  return save(doc);
+}
+
+// ------------------------------------------------------------- forms
+
+export async function getFormFields(bytes) {
+  const doc = await load(bytes);
+  let form;
+  try { form = doc.getForm(); } catch { return []; }
+  return form.getFields().map((field) => {
+    const type = fieldType(field);
+    const out = { name: field.getName(), type, readOnly: field.isReadOnly?.() || false };
+    try {
+      if (type === 'TextField') { out.value = field.getText() || ''; out.multiline = field.isMultiline(); out.maxLength = field.getMaxLength(); }
+      else if (type === 'CheckBox') out.value = field.isChecked();
+      else if (type === 'Dropdown' || type === 'OptionList') { out.options = field.getOptions(); out.value = field.getSelected()[0] || ''; }
+      else if (type === 'RadioGroup') { out.options = field.getOptions(); out.value = field.getSelected() || ''; }
+    } catch { /* unreadable value */ }
+    return out;
+  }).filter((f) => ['TextField', 'CheckBox', 'Dropdown', 'OptionList', 'RadioGroup'].includes(f.type));
+}
+
+/** Fill fields by name. values: { name: string|boolean }. flatten: make the result non-editable. */
+export async function fillForm(bytes, values, { flatten = false } = {}) {
+  const doc = await load(bytes);
+  const form = doc.getForm();
+  for (const [name, value] of Object.entries(values)) {
+    let field;
+    try { field = form.getField(name); } catch { continue; }
+    const type = fieldType(field);
+    if (type === 'TextField') {
+      const max = field.getMaxLength();
+      field.setText(max ? String(value ?? '').slice(0, max) : String(value ?? ''));
+    } else if (type === 'CheckBox') value ? field.check() : field.uncheck();
+    else if ((type === 'Dropdown' || type === 'OptionList' || type === 'RadioGroup') && value) field.select(String(value));
+  }
+  const helv = await doc.embedFont(StandardFonts.Helvetica);
+  try { form.updateFieldAppearances(helv); } catch { /* keep existing appearances */ }
+  if (flatten) form.flatten();
+  return save(doc);
 }

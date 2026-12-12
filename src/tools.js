@@ -12,8 +12,10 @@ import { htmlToPdf, desktop } from './convert/html2pdf.js';
 import { docxToHtml, excelToHtml, pptxToHtml } from './convert/office.js';
 import { dxfToSvg, readSvg, drawingPage } from './convert/cad.js';
 import { compressImage, zipAll } from './convert/shrink.js';
+import { comparePages, reportHtml } from './core/compare.js';
 
 export const CATEGORIES = [
+  { id: 'view', name: 'View & review' },
   { id: 'organize', name: 'Organize' },
   { id: 'optimize', name: 'Compress' },
   { id: 'to-pdf', name: 'Convert to PDF' },
@@ -32,6 +34,55 @@ const pagesField = (label = 'Pages') => ({
 });
 
 export const TOOLS = [
+  // ---------------------------------------------------------------- view & review
+  {
+    id: 'viewer', name: 'PDF Viewer', cat: 'view', icon: 'eye', color: '#1e3a8a',
+    desc: 'Read, search, highlight, draw, add notes, redact and print PDFs.',
+    accept: 'pdf', view: 'viewer', action: 'Save', fields: [],
+  },
+  {
+    id: 'fill-form', name: 'Fill PDF form', cat: 'view', icon: 'form', color: '#1e3a8a',
+    desc: 'Type into the fields of a fillable PDF form and save the completed copy.',
+    accept: 'pdf', view: 'form', action: 'Save filled form',
+    fields: [{ key: 'flatten', type: 'checkbox', label: 'Lock the answers (flatten the form)', default: false,
+      help: 'The fields become part of the page and can no longer be changed.' }],
+    run: async ({ files, state, values }) => {
+      const f = one(files);
+      const bytes = await ops.fillForm(f.bytes, values || {}, { flatten: !!state.flatten });
+      return [pdfOut(`${baseName(f.name)}-filled.pdf`, bytes)];
+    },
+  },
+  {
+    id: 'compare', name: 'Compare PDF', cat: 'view', icon: 'compare', color: '#1e3a8a',
+    desc: 'Find the differences in text between two versions of a document.',
+    accept: 'pdf', multiple: true, minFiles: 2, maxFiles: 2, view: 'files', action: 'Compare',
+    fields: [],
+    run: async ({ files, progress }) => {
+      const [a, b] = files;
+      const texts = [];
+      for (const [k, f] of [a, b].entries()) {
+        const pages = [];
+        for (let i = 1; i <= f.pdf.numPages; i++) {
+          const c = await (await f.pdf.getPage(i)).getTextContent();
+          pages.push(c.items.map((it) => (it.str || '') + (it.hasEOL ? '\n' : '')).join(' '));
+          progress((k + i / f.pdf.numPages) / 2);
+        }
+        texts.push(pages);
+      }
+      const result = comparePages(texts[0], texts[1]);
+      const html = reportHtml(result, a.name, b.name);
+      const same = !result.added && !result.removed;
+      return {
+        files: [{ name: `compare-${baseName(a.name)}-vs-${baseName(b.name)}.html`, bytes: new TextEncoder().encode(html), mime: 'text/html' }],
+        title: same ? 'No text differences found' : 'Comparison ready',
+        note: same
+          ? `The text of "${a.name}" and "${b.name}" is the same${a.pageCount !== b.pageCount ? ', but the page count differs' : ''}. Pictures and layout are not compared.`
+          : `${result.changedPages} page${result.changedPages === 1 ? '' : 's'} changed: ${result.added} word${result.added === 1 ? '' : 's'} added and ${result.removed} removed. Download the report to keep it.`,
+        report: result,
+        downloadLabel: 'Download report',
+      };
+    },
+  },
   // ---------------------------------------------------------------- organize
   {
     id: 'merge', name: 'Merge PDF', cat: 'organize', icon: 'merge', color: '#e0533d',

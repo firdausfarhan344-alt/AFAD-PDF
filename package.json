@@ -33,7 +33,7 @@
   "build": {
     "appId": "com.afad.pdf",
     "productName": "AFAD PDF",
-    "copyright": "Copyright © 2026 AFAD",
+    "copyright": "Copyright \u00a9 2026 AFAD",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -75,6 +75,15 @@
     },
     "portable": {
       "artifactName": "${productName}-Portable-${version}.${ext}"
-    }
+    },
+    "fileAssociations": [
+      {
+        "ext": "pdf",
+        "name": "PDF document",
+        "description": "PDF document",
+        "role": "Viewer",
+        "icon": "build/icon.ico"
+      }
+    ]
   }
 }

@@ -133,3 +133,49 @@ test('text to pdf wraps and paginates', async () => {
   const w = await PDFDocument.load(await textToPdf('x'.repeat(2000)));
   assert.equal(w.getPageCount(), 1);
 });
+
+test('annotate draws on every rotation', async () => {
+  for (const rot of [0, 90, 180, 270]) {
+    const src = rot ? await ops.rotate(await makePdf(2), rot) : await makePdf(2);
+    const out = await ops.annotate(src, [
+      { type: 'highlight', page: 0, x: 10, y: 10, w: 100, h: 20 },
+      { type: 'rect', page: 0, x: 20, y: 50, w: 60, h: 40, color: '#ff0000' },
+      { type: 'redact', page: 1, x: 0, y: 0, w: 50, h: 50 },
+      { type: 'ink', page: 1, points: [[10, 10], [40, 60], [80, 20]], color: '#0000ff' },
+      { type: 'text', page: 0, x: 30, y: 120, text: 'Hello\nwörld ✓', size: 12 },
+      { type: 'text', page: 9, x: 0, y: 0, text: 'ignored' },
+    ]);
+    assert.equal(await count(out), 2);
+  }
+});
+
+test('fill a form and flatten it', async () => {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([400, 400]);
+  const form = doc.getForm();
+  form.createTextField('name').addToPage(page, { x: 20, y: 300, width: 200, height: 24 });
+  form.createCheckBox('agree').addToPage(page, { x: 20, y: 260, width: 18, height: 18 });
+  const dd = form.createDropdown('country'); dd.addOptions(['Malaysia', 'Singapore']); dd.addToPage(page, { x: 20, y: 220, width: 150, height: 24 });
+  const src = await doc.save();
+  const fields = await ops.getFormFields(src);
+  assert.deepEqual(fields.map((f) => f.type).sort(), ['CheckBox', 'Dropdown', 'TextField']);
+  const filled = await ops.fillForm(src, { name: 'Ali', agree: true, country: 'Malaysia' });
+  const again = Object.fromEntries((await ops.getFormFields(filled)).map((f) => [f.name, f.value]));
+  assert.deepEqual(again, { name: 'Ali', agree: true, country: 'Malaysia' });
+  const flat = await ops.fillForm(src, { name: 'Ali' }, { flatten: true });
+  assert.equal((await ops.getFormFields(flat)).length, 0);
+});
+
+test('compare finds word changes and extra pages', async () => {
+  const { comparePages, reportHtml } = await import('../src/core/compare.js');
+  const r = comparePages(['The fee is 100 dollars.', 'Same page'], ['The fee is 250 dollars.', 'Same page', 'New <b>page</b>']);
+  assert.equal(r.changedPages, 2);
+  assert.equal(r.pages[0].status, 'changed');
+  assert.equal(r.pages[1].status, 'same');
+  assert.equal(r.pages[2].status, 'added');
+  assert.ok(r.pages[0].parts.some((p) => p.op === '-' && p.text.includes('100')));
+  assert.ok(r.pages[0].parts.some((p) => p.op === '+' && p.text.includes('250')));
+  const html = reportHtml(r, 'a.pdf', 'b.pdf');
+  assert.ok(html.includes('&lt;b&gt;page'), 'text is escaped');
+  assert.ok(!html.includes('<b>page'));
+});

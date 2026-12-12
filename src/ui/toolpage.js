@@ -5,6 +5,8 @@ import { TOOLS, CATEGORIES } from '../tools.js';
 import { renderForm } from './form.js';
 import { pageGrid, organizer } from './pages.js';
 import { signWorkspace } from './sign.js';
+import { viewer } from './viewer.js';
+import { formFill } from './formfill.js';
 import { icon } from './icons.js';
 
 const ACCEPT = {
@@ -76,7 +78,7 @@ export function toolPage(tool, root) {
           icon('upload', 22), `Select ${accept.label === 'any' ? '' : accept.label + ' '}file${multiple ? 's' : ''}`),
         h('p.muted', `or drop ${multiple ? 'them' : 'it'} here`),
       ),
-      h('p.privacy', icon('shield', 16), 'Your files never leave your device. Everything runs in your browser.'),
+      h('p.privacy', icon('shield', 16), `Your files never leave your device. Everything runs ${window.afadDesktop ? 'on your computer' : 'in your browser'}.`),
     );
   }
 
@@ -85,6 +87,12 @@ export function toolPage(tool, root) {
     if (wanted.length < list.length) toast(`Only ${accept.label} files can be used with ${tool.name}.`, 'error');
     if (!wanted.length) return;
     let incoming = wanted;
+    if (view?.hasChanges?.() && !confirm('Your markup is not saved yet. Open the new file anyway?')) return;
+    if (tool.maxFiles && files.length + incoming.length > tool.maxFiles) {
+      toast(`${tool.name} uses ${tool.maxFiles} files. Remove one first.`, 'error');
+      incoming = incoming.slice(0, Math.max(0, tool.maxFiles - files.length));
+      if (!incoming.length) return;
+    }
     if (!multiple) {
       if (wanted.length > 1) toast(`${tool.name} works on one file at a time. Using "${wanted[0].name}".`);
       incoming = wanted.slice(0, 1);
@@ -143,6 +151,12 @@ export function toolPage(tool, root) {
   // ---------------------------------------------------------- workspace
   function showWork() {
     disposeView();
+    page.classList.toggle('full', tool.view === 'viewer');
+    if (tool.view === 'viewer') {
+      view = viewer({ file: files[0], onClose: restart, onOpenOther: () => picker.click() });
+      page.replaceChildren(picker, view.el);
+      return;
+    }
     const main = h('div.ws-main');
     const side = h('aside.ws-side');
     const action = h('button.btn.primary.xl.block', { type: 'button', onclick: run }, tool.action, icon('arrow', 20));
@@ -167,6 +181,9 @@ export function toolPage(tool, root) {
       view = signWorkspace({ pdf: files[0].pdf, onChange: validate });
       main.append(fileHeader(files[0]), view.el);
       side.append(view.sidebar);
+    } else if (tool.view === 'form') {
+      view = formFill({ file: files[0], onChange: () => validate() });
+      main.append(fileHeader(files[0]), view.el);
     } else if (tool.view === 'pages' && files[0]?.pdf) {
       view = pageGrid({
         pdf: files[0].pdf,
@@ -187,6 +204,7 @@ export function toolPage(tool, root) {
       const min = tool.minFiles ?? 1;
       let ok = files.length >= min;
       if (tool.minFiles === 0 && !files.length) ok = !!state.text?.trim();
+      if (tool.view === 'form') ok = ok && view?.fieldCount?.() > 0;
       if (tool.select && tool.id !== 'rotate' && tool.id !== 'pdf-to-jpg') ok = ok && !!String(state[tool.select] || '').trim();
       action.disabled = !ok;
       if (files.length < min) err.textContent = `Add at least ${min} files.`;
@@ -270,7 +288,7 @@ export function toolPage(tool, root) {
     page.append(overlay);
     const progress = (f) => { bar.firstChild.style.width = `${Math.round(Math.min(1, f) * 100)}%`; };
     try {
-      const ctx = { files, state, progress, plan: view?.getPlan?.(), signature: view?.getSignature?.() };
+      const ctx = { files, state, progress, plan: view?.getPlan?.(), signature: view?.getSignature?.(), values: view?.getValues?.() };
       let result = await tool.run(ctx);
       if (Array.isArray(result)) result = { files: result };
       if (!result.files?.length) throw new Error('Nothing was produced.');
@@ -288,6 +306,7 @@ export function toolPage(tool, root) {
 
   function showDone(result) {
     disposeView();
+    page.classList.remove('full');
     const out = result.files;
     const single = out.length === 1;
     const totalAfter = out.reduce((s, f) => s + f.bytes.length, 0);
@@ -312,16 +331,17 @@ export function toolPage(tool, root) {
 
     page.replaceChildren(picker, h('div.done',
       h('div.check-big', { 'aria-hidden': 'true' }, '✓'),
-      h('h1', single ? 'Your file is ready' : `Your ${out.length} files are ready`),
+      h('h1', result.title || (single ? 'Your file is ready' : `Your ${out.length} files are ready`)),
       result.note ? h('p.lead', result.note) : null,
       stats,
       h('div.row.center',
         h('button.btn.primary.xl', { type: 'button', onclick: download }, icon('download', 22),
-          single ? `Download ${extLabel(out[0])}` : 'Download all (ZIP)'),
+          result.downloadLabel || (single ? `Download ${extLabel(out[0])}` : 'Download all (ZIP)')),
         h('button.btn.ghost', { type: 'button', onclick: restart }, 'Start over')),
       !single ? h('ul.outlist', out.map((f) => h('li', icon(f.mime === 'application/pdf' ? 'file' : 'image', 16), h('span', f.name), h('span.muted', formatBytes(f.bytes.length)),
         h('button.link', { type: 'button', onclick: () => downloadBlob(new Blob([f.bytes], { type: f.mime }), f.name) }, 'Download')))) : null,
       single ? h('p.muted', `${out[0].name} · ${formatBytes(out[0].bytes.length)}`) : null,
+      result.report ? diffView(result.report, files) : null,
       result.preview ? h('details.preview', h('summary', 'Preview text'), h('pre', result.preview.slice(0, 20000))) : null,
       next.length ? h('div.continue', h('h3', 'Continue with'), h('div.chips', next.map((t) =>
         h('button.chip', { type: 'button', style: { '--tool': t.color }, onclick: () => { setHandoff(out); location.hash = `#${t.id}`; } },
@@ -368,6 +388,20 @@ export function toolPage(tool, root) {
   });
   return () => cleanup.forEach((fn) => fn());
 }
+
+/** Inline view of a compare result (text nodes only, so nothing in the PDFs can run). */
+function diffView(report, files) {
+  const changed = report.pages.filter((p) => p.status !== 'same');
+  if (!changed.length) return null;
+  return h('div.diffview',
+    h('div.difflegend', h('del', files[0]?.name || 'First file'), h('span', '→'), h('ins', files[1]?.name || 'Second file')),
+    changed.slice(0, 80).map((p) => h('section',
+      h('h3', `Page ${p.index + 1}`, h('span.muted', p.status === 'added' ? ' · only in the second file' : p.status === 'removed' ? ' · only in the first file' : ` · +${p.added} / −${p.removed} words`)),
+      h('p', p.parts.map((x) => (x.op === '=' ? shorten(x.text) : h(x.op === '+' ? 'ins' : 'del', x.text)))))),
+    changed.length > 80 ? h('p.muted', `…and ${changed.length - 80} more pages in the report.`) : null);
+}
+/** Keep a little context around changes instead of whole unchanged paragraphs. */
+const shorten = (t) => (t.length <= 260 ? t : `${t.slice(0, 120)} … ${t.slice(-120)}`);
 
 const extLabel = (f) => (f.mime === 'application/pdf' ? 'PDF' : f.mime === 'text/plain' ? 'TXT' : f.name.split('.').pop().toUpperCase());
 

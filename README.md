@@ -2,10 +2,11 @@
 
 A PDF manager for the browser and for Windows. Convert Word, Excel, PowerPoint, HTML, CAD and images to PDF; merge, split, compress, organize, sign, watermark and protect PDFs; and shrink any file. Files never leave your device: there is no server, upload or account.
 
-## Tools (28)
+## Tools (31)
 
 | Category | Tools |
 |---|---|
+| **View & review** | PDF Viewer (continuous pages, zoom, fit width/page, rotate view, search, thumbnails, bookmarks, selectable text, night reading, full screen, print; markup: highlight, draw, box, text, redact, eraser, undo) · Fill PDF form · Compare PDF (text differences + report) |
 | **Organize** | Merge PDF · Split PDF · Remove pages · Extract pages · Organize PDF (drag to reorder, rotate, delete, insert blank pages) · Rotate PDF |
 | **Compress** | Compress PDF (lossless / recommended / extreme / custom) · Compress images (JPG, PNG, WebP) · Compress files (ZIP) · Repair PDF · Grayscale PDF |
 | **Convert to PDF** | Word to PDF (.docx) · Excel to PDF (.xlsx, .csv) · PowerPoint to PDF (.pptx) · HTML to PDF · CAD (DXF) to PDF · SVG to PDF · JPG & PNG to PDF · Text to PDF |
@@ -27,6 +28,7 @@ The same tools ship as a Windows desktop app (`AFAD PDF.exe`) built with Electro
 
 - **Download:** see the repository's Releases page, or run the **Build Windows app** workflow (Actions tab) and download the `AFAD-PDF-Windows` artifact. It contains `AFAD PDF-Setup-<version>.exe` (installer) and `AFAD PDF-Portable-<version>.exe` (runs without installing).
 - **Build it yourself on Windows:** `npm ci` then `npm run dist:win`. The files land in `release/`.
+- **Open PDFs from Explorer:** the installer registers AFAD PDF for `.pdf` files ("Open with"). A PDF opened that way, or with File > Open PDF (Ctrl+O), goes straight to the viewer.
 - **Try it from source:** `npm run desktop`.
 - The app icon comes from `build/icon.ico` (made from `build/icon-source.jpg`).
 
@@ -81,6 +83,8 @@ To add a tool, append an entry to `TOOLS` in `src/tools.js`. The tool page build
 
 - **Office files:** only the modern formats (.docx, .xlsx, .pptx) are read. Save old .doc/.xls/.ppt files in the new format first. Layout is close but not identical to Office: Word keeps headings, lists, tables, bold/italic and images but not exact fonts and spacing. PowerPoint keeps text, shapes, pictures and backgrounds, but charts, SmartArt, EMF clip-art and animations are skipped.
 - **CAD:** ASCII DXF only (lines, polylines, arcs, circles, ellipses, splines, text and blocks). DWG and binary DXF must be saved as ASCII DXF first. Hatches are skipped.
+- **Viewer markup** is drawn into the page content when you save (it is not a separate PDF comment layer). Pages with a redaction are saved as images, so the covered content is really removed; other pages keep their text.
+- **Compare PDF** compares text only, page by page. Changes to pictures or layout are not detected.
 - **Compress and Grayscale** turn pages into images. The output looks the same, but its text can no longer be selected. The *Lossless* compression level keeps text as text.
 - OCR (reading text from scanned pages) is not included.
 - Watermarks, page numbers and Text to PDF use the standard PDF fonts, which cover Latin characters only.

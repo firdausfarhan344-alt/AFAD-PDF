@@ -24,6 +24,36 @@ if (!app.requestSingleInstanceLock()) app.quit();
 
 let win = null;
 
+// ------------------------------------------------------------ open a PDF from Explorer
+// "Open with AFAD PDF" / double-click passes the file path on the command line.
+// Only paths that came from the command line or the Open dialog are ever read.
+const pendingFiles = [];
+function pdfFromArgs(argv) {
+  return argv.slice(1).find((a) => /\.pdf$/i.test(a) && !a.startsWith('-') && fs.existsSync(a)) || null;
+}
+function queueFile(file) {
+  if (!file) return;
+  pendingFiles.push(path.resolve(file));
+  if (win && !win.webContents.isLoading()) win.webContents.send('afad:open-file');
+}
+queueFile(pdfFromArgs(process.argv));
+
+ipcMain.handle('afad:take-open-file', async (event) => {
+  if (!event.senderFrame || !event.senderFrame.url.startsWith(ORIGIN)) throw new Error('Not allowed');
+  const file = pendingFiles.shift();
+  if (!file) return null;
+  const stat = await fs.promises.stat(file);
+  if (!stat.isFile() || stat.size > 1024 * 1024 * 1024) throw new Error('This file cannot be opened.');
+  return { name: path.basename(file), bytes: new Uint8Array(await fs.promises.readFile(file)) };
+});
+
+async function openDialog() {
+  const res = await dialog.showOpenDialog(win, {
+    title: 'Open PDF', properties: ['openFile'], filters: [{ name: 'PDF documents', extensions: ['pdf'] }],
+  });
+  if (!res.canceled && res.filePaths[0]) queueFile(res.filePaths[0]);
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1320,
@@ -120,6 +150,7 @@ function buildMenu() {
     {
       label: 'File',
       submenu: [
+        { label: 'Open PDF…', accelerator: 'CmdOrCtrl+O', click: openDialog },
         { label: 'All tools', accelerator: 'CmdOrCtrl+H', click: () => win && win.loadURL(`${ORIGIN}/index.html#home`) },
         { type: 'separator' },
         { role: 'quit', label: 'Exit' },
@@ -156,7 +187,8 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-app.on('second-instance', () => {
+app.on('second-instance', (_e, argv) => {
+  queueFile(pdfFromArgs(argv));
   if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
 });
 
